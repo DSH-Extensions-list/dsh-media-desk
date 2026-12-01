@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { extractJson, fallbackArticle, fallbackPlan } from '../src/ai.js'
@@ -288,7 +288,7 @@ test('Settings are mode 600, the key never leaks, and an empty key does not over
   try {
     const settings = new Settings(dir)
     await settings.update({ image: { baseUrl: 'https://x.example/v1/images/generations/', model: 'm', apiKey: 'sk-abcdefgh1234' }, imageCount: 99 })
-    assert.equal((await stat(join(dir, 'settings.json'))).mode & 0o777, 0o600)
+    if (process.platform !== 'win32') assert.equal((await stat(join(dir, 'settings.json'))).mode & 0o777, 0o600)
     const open = publicSettings(await settings.read())
     assert.equal(open.image.baseUrl, 'https://x.example/v1')
     assert.equal(open.image.keyHint, '1234')
@@ -596,7 +596,7 @@ test('saveProduction writes the article, script and assets, with path characters
 })
 
 test('resolveExportDir expands ~ and falls back to the default location for an empty value', () => {
-  assert.match(resolveExportDir(''), /Documents\/Media Desk$/)
+  assert.equal(resolveExportDir(''), join(homedir(), 'Documents', 'Media Desk'))
   assert.ok(!resolveExportDir('~/x').startsWith('~'))
   assert.equal(resolveExportDir('/tmp/x'), '/tmp/x')
 })
