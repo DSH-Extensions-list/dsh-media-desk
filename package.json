@@ -1,6 +1,6 @@
 {
   "name": "dsh-media-desk",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "description": "A DeepSeek Harness plugin for Instagram, X and Reddit. Capture an idea in one line, then draft the spoken script, title, video cover, images and storyboard in one click.",
   "type": "module",
   "main": "src/host.js",
@@ -43,7 +43,7 @@
     "watch": "node scripts/build.mjs --watch",
     "test": "node --test test/*.test.js",
     "assets": "python3 scripts/gen-assets.py",
-    "prepack": "npm run build"
+    "prepack": "node scripts/build.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.10"

@@ -149,19 +149,21 @@ It works with Instagram, X and Reddit.
 
 Requires DeepSeek Harness `0.2.1-rc.5` or later in the `0.2.x` line. Tested on `0.2.2-rc.1`, desktop and web.
 
-**1. Install.** Copy this release URL into **Plugins → Add plugin** in DeepSeek Harness.
+**Plugin Market.** Add the [Media Desk market index](https://raw.githubusercontent.com/DSH-Extensions-list/dsh-media-desk/main/index.json) as a source, select **Media Desk**, and click **Install**. The index pins the English build. The [installation guide](docs/install.md) covers all three installation methods.
+
+**1. Install from an archive.** Copy this release URL into **Plugins → Add plugin** in DeepSeek Harness.
 
 ```text
-https://github.com/DSH-Extensions-list/dsh-media-desk/releases/download/v3.2.1/dsh-media-desk-3.2.1.tgz
+https://github.com/DSH-Extensions-list/dsh-media-desk/releases/download/v3.3.0/dsh-media-desk-3.3.0.tgz
 ```
 
 You can also download the archive and enter its absolute `file:` path in the same dialog. For a self-managed web profile, install it from the directory where you downloaded the archive and restart `dsh web`.
 
 ```bash
-dsh plugin --profile web add "file:$PWD/dsh-media-desk-3.2.1.tgz"
+dsh plugin --profile web add "file:$PWD/dsh-media-desk-3.3.0.tgz"
 ```
 
-**2. Update.** Install the archive for the newer version from [Releases](https://github.com/DSH-Extensions-list/dsh-media-desk/releases).
+**2. Update.** The toolbar and Settings show when a newer English release is available. Successful version checks are cached for one hour. Install the archive for the newer version from [Releases](https://github.com/DSH-Extensions-list/dsh-media-desk/releases).
 
 **3. Open.** **Media Desk** appears in the sidebar. On first launch it's filled with sample data so you can explore every page. Click **Clear sample data** in the top right when you're ready to start with your own.
 
@@ -176,17 +178,19 @@ The plugin is free and ships with no API keys. Anything that uses a model runs o
 
 | | What it uses | Without it |
 | --- | --- | --- |
-| **Script** | The model you've set up in DeepSeek Harness | A structural outline only |
-| **Cover, images, storyboard** | Your own image API key, added in the plugin settings | Script and storyboard text still work, and the cover is made from text |
+| **Script** | Your chosen assistant model or the DeepSeek Harness default | A structural outline only |
+| **Cover, images, storyboard** | Your image API key or a compatible DSH subscription tool | Script and storyboard text still work, and the cover is made from text |
 | **Account import** (optional) | An Instagram access token for your professional account. X uses public profile data and Reddit uses its JSON API or public feed. | Enter numbers by hand, or paste posts to learn a style |
 
-Images work with any service compatible with the OpenAI Images API (`POST {endpoint}/images/generations`). GPT Image 2.6 Sunburst and Flare are available as OpenAI presets. They require an OpenAI API key and API billing. xAI, Volcengine Ark, Zhipu, SiliconFlow and custom endpoints are also supported. Click **Generate test image** to check that it works. Each draft makes 9 images by default, and you can change that. With a GPT Image 2.6 preset, choose **Animated GIF** in Settings to generate looping covers, figures and storyboard frames. Set 2–16 frames and the duration per frame. Draft exports include the original GIFs alongside any composited still video cover. Your key is stored only in the local `settings.json` (file mode 600). It never goes into your content data and is never sent to the text model.
+Choose **Image source → DSH subscription image tool** to reuse a compatible subscription image plugin and executor. Choose **Image API** to use an endpoint and key. Turn **Generate images** off for a single draft or set your default in Settings.
+
+API images work with any service compatible with the OpenAI Images API (`POST {endpoint}/images/generations`). GPT Image 2.6 Sunburst and Flare are available as OpenAI presets. They require an OpenAI API key and API billing. xAI and custom endpoints are also supported. Click **Generate test image** to check that it works. Each draft makes 9 images by default, and you can change that. With a GPT Image 2.6 preset, choose **Animated GIF** in Settings to generate looping covers, figures and storyboard frames. Set 2–16 frames and the duration per frame. Draft exports include the original GIFs alongside any composited still video cover. Your key is stored only in the local `settings.json` (file mode 600). It never goes into your content data and is never sent to the text model.
 
 <br>
 
 ## Draft for a brand or yourself
 
-Open an idea in Studio and choose **Publish as**. Select **Brand** and enter the name, or select **Personal** for your own voice. Choose **Post**, **Post + image**, or **Video**, then pick a writing style or leave it neutral. Studio saves the brief on the idea. Chat can draft the open idea or one you name by title.
+Open an idea in Studio and choose **Publish as**. Select **Brand** and enter the name, or select **Personal** for your own voice. Choose **Post**, **Post + image**, **Article**, or **Video**, then pick a writing style or leave it neutral. Studio saves the brief on the idea. The toolbar model picker lists connected providers. Long idea notes expand in Studio. Learned styles keep a reference excerpt for rhythm and phrasing. Saving a draft again backs up externally edited Markdown. Insights count imported cumulative metrics once per item. Media Desk also registers a tab when Better Sidebar is present. Chat can draft the open idea or one you name by title.
 
 ## Import your own account
 

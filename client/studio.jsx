@@ -56,7 +56,7 @@ function Plate({ asset, paper = false, mark = null, alt = '', onOpen, onRetry })
 function ProgressCard({ production, live, settings }) {
   const running = production.status === 'running'
   const video = (production.format ?? 'video') === 'video'
-  const ready = settings?.imageReady && production.format !== 'post'
+  const ready = settings?.imageReady && production.withImages !== false && production.format !== 'post'
   const words = textLength(production.article || live?.text || '')
   const visuals = [production.cover, ...(production.images ?? [])].filter(Boolean)
   const shots = production.shots ?? []
@@ -64,7 +64,7 @@ function ProgressCard({ production, live, settings }) {
   const planned = production.stage !== 'brief'
   const steps = [
     { label: t('Title and cover text'), done: planned, active: !planned },
-    { label: production.article ? t(video ? 'Script · {n} word{s}' : 'Post · {n} word{s}', { n: words, s: plural(words, '', 's') }) : words ? t('Writing · {n} word{s}', { n: words, s: plural(words, '', 's') }) : t(video ? 'Script' : 'Post copy'), done: Boolean(production.article), active: planned && !production.article },
+    { label: production.article ? t(production.format === 'article' ? 'Article · {n} word{s}' : video ? 'Script · {n} word{s}' : 'Post · {n} word{s}', { n: words, s: plural(words, '', 's') }) : words ? t('Writing · {n} word{s}', { n: words, s: plural(words, '', 's') }) : t(production.format === 'article' ? 'Article' : video ? 'Script' : 'Post copy'), done: Boolean(production.article), active: planned && !production.article },
     ...(ready ? [
       { label: t('Cover and images {done}/{total}', { done: count(visuals), total: visuals.length || 1 + (settings?.imageCount ?? 2) }), done: planned && visuals.length > 0 && !visuals.some(isBusy), active: visuals.some(isBusy) },
       ...(video ? [{ label: t('Storyboard {done}/{total}', { done: count(shots), total: shots.length || settings?.shotCount || 6 }), done: planned && shots.length > 0 && !shots.some(isBusy), active: shots.some(isBusy) }] : []),
@@ -130,7 +130,23 @@ function StylePicker({ styles, value, onChange, disabled }) {
   )
 }
 
-const FORMAT_OPTIONS = [['post', 'Post'], ['graphic', 'Post + image'], ['video', 'Video']]
+function IdeaBody({ item, disabled }) {
+  const body = item.body ?? ''
+  const long = body.length > 90 || body.split('\n').length > 4
+  const [open, setOpen] = React.useState(false)
+  React.useEffect(() => setOpen(false), [item.id])
+  if (!body) return null
+  return (
+    <div className="md-idea-body-wrap">
+      <div className={`md-idea-body-clip ${long && !open ? 'is-clipped' : ''}`} onFocus={() => setOpen(true)}>
+        <AutoText className="md-idea-body" label={t('Idea notes')} value={body} disabled={disabled} onCommit={next => dispatchOps([{ op: 'update_item', id: item.id, body: next }], { label: t('Edit notes'), silent: true })} />
+      </div>
+      {long ? <button type="button" className="md-link-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? t('Collapse') : t('Show all')}</button> : null}
+    </div>
+  )
+}
+
+const FORMAT_OPTIONS = [['post', 'Post'], ['graphic', 'Post + image'], ['video', 'Video'], ['article', 'Article']]
 
 function IdeaCard({ item, live, settings }) {
   const production = item.production
@@ -140,6 +156,9 @@ function IdeaCard({ item, live, settings }) {
   const lastBrand = useDesk(s => s.state.items.find(row => row.draftBrand)?.draftBrand)
   const [saving, setSaving] = React.useState(false)
   const format = draftFormat(item)
+  const [draw, setDraw] = React.useState(null)
+  React.useEffect(() => setDraw(null), [item.id])
+  const withImages = draw ?? production?.withImages ?? (settings?.generateImages !== false)
   const update = async fields => {
     setSaving(true)
     try { return await dispatchOps([{ op: 'update_item', id: item.id, ...fields }], { label: t('Update draft brief'), silent: true }) }
@@ -149,6 +168,7 @@ function IdeaCard({ item, live, settings }) {
     <div className="md-idea-card">
       <span className="md-idea-label">{t('Idea')} · {fmtDate(item.createdAt)}</span>
       <AutoText className="md-idea-text" label={t('Idea')} value={item.title} disabled={running} onCommit={title => dispatchOps([{ op: 'update_item', id: item.id, title }], { label: t('Edit idea'), silent: true })} />
+      <IdeaBody item={item} disabled={running} />
       {!running ? (
         <div className="md-publishing-brief">
           <div className="md-brief-field">
@@ -177,9 +197,11 @@ function IdeaCard({ item, live, settings }) {
           <StylePicker styles={styles} disabled={saving} value={item.draftStyleId === undefined && !item.draftIdentity ? activeId : item.draftStyleId} onChange={draftStyleId => update({ draftStyleId })} />
         </div>
       ) : null}
-      {!production || !['running', 'done'].includes(production.status) ? <button type="button" className="md-go" disabled={saving || (item.draftIdentity === 'brand' && !item.draftBrand?.trim())} onClick={() => runProduce(item.id)}>{t('Draft it')}</button> : null}
+      {!running && production?.status === 'done' && (production.format ?? 'video') !== format ? <p className="md-idea-hint">Redraft to apply the new format.</p> : null}
+      {format !== 'post' && !running && production?.status !== 'done' ? <label className="md-check"><input type="checkbox" checked={withImages} onChange={e => setDraw(e.target.checked)} />Generate images</label> : null}
+      {!production || !['running', 'done'].includes(production.status) ? <button type="button" className="md-go" disabled={saving || (item.draftIdentity === 'brand' && !item.draftBrand?.trim())} onClick={() => runProduce(item.id, { withImages })}>{t('Draft it')}</button> : null}
       {running ? <ProgressCard production={{ ...production, id: item.id }} live={live} settings={settings} /> : null}
-      {!running && format !== 'post' && !settings?.imageReady ? <p className="md-idea-hint">{t('Connect an image model to generate visuals.')}<button type="button" onClick={() => setDesk({ settingsOpen: true })}>{t('Set up')}</button></p> : null}
+      {!running && format !== 'post' && withImages && !settings?.imageReady ? <p className="md-idea-hint">{t('Connect an image model to generate visuals.')}<button type="button" onClick={() => setDesk({ settingsOpen: true })}>{t('Set up')}</button></p> : null}
       {production?.status === 'failed' ? <p className="md-idea-hint is-error">{production.error}</p> : null}
       {production?.notice ? <p className="md-idea-hint">{production.notice}</p> : null}
     </div>
@@ -218,11 +240,11 @@ function HeroTile({ item, live, onView }) {
   const done = production?.status === 'done'
   const pictures = [production?.cover, ...images].filter(a => a?.src).length
   const format = production ? production.format ?? 'video' : draftFormat(item)
-  const showFigures = format === 'video' && (settings?.imageReady || images.some(a => a?.src))
+  const showFigures = ['video', 'article'].includes(format) && ((settings?.imageReady && production?.withImages !== false) || images.some(a => a?.src))
   const [saving, setSaving] = React.useState(false)
   const copy = async () => {
     await navigator.clipboard.writeText(`# ${production.title}\n\n${production.article}`)
-    toast(t(format === 'video' ? 'Script copied' : 'Post copied'))
+    toast(t(format === 'article' ? 'Article copied' : format === 'video' ? 'Script copied' : 'Post copied'))
   }
   const save = async () => {
     setSaving(true)
@@ -233,8 +255,9 @@ function HeroTile({ item, live, onView }) {
     dialog: {
       title: t('Redraft'),
       submitLabel: t('Regenerate'),
-      fields: [{ name: 'note', label: t('This replaces the current script, cover and storyboard, and uses model credits again.'), type: 'hidden' }],
-      onSubmit: () => runProduce(item.id),
+      initial: { withImages: production?.withImages ?? (settings?.generateImages !== false) },
+      fields: [...(draftFormat(item) === 'post' ? [] : [{ name: 'withImages', label: 'Generate images', type: 'checkbox' }]), { name: 'note', label: t('This replaces the current script, cover and storyboard, and uses model credits again.'), type: 'hidden' }],
+      onSubmit: values => runProduce(item.id, { withImages: values.withImages !== false }),
     },
   })
   const figures = images.length ? images : [null, null].slice(0, settings?.imageCount ?? 2)
@@ -250,7 +273,7 @@ function HeroTile({ item, live, onView }) {
         </div>
         {done ? (
           <div className="md-hero-actions">
-            <button type="button" className="md-pill is-primary" onClick={copy}><Icon name="copy" size={14} />{t(format === 'video' ? 'Copy script' : 'Copy post')}</button>
+            <button type="button" className="md-pill is-primary" onClick={copy}><Icon name="copy" size={14} />{t(format === 'article' ? 'Copy article' : format === 'video' ? 'Copy script' : 'Copy post')}</button>
             <button type="button" className="md-pill" onClick={save} disabled={saving}><Icon name="save" size={14} />{saving ? t('Saving…') : t('Save')}</button>
             {format !== 'post' ? <button type="button" className="md-pill" onClick={() => downloadCover({ src: production.cover?.src, text: production.coverText || production.title }, production.title).catch(err => toast(err.message, { error: true }))}><Icon name="image" size={14} />{t('Download cover')}</button> : null}
             <label className="md-pill md-date-pill">
@@ -300,7 +323,7 @@ function ArticleBody({ production, text, onView }) {
       {sections.map((section, index) => (
         <React.Fragment key={index}>
           {/* renderMarkdown escapes first, so HTML in model output never runs */}
-          <div className="md-prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(section.text) }} />
+          <div className={`md-prose ${(production?.format ?? 'video') === 'video' ? 'is-script' : 'is-article'}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(section.text) }} />
           {(placed.get(index) ?? []).map(({ image, i }) => (
             <figure key={i} className="md-article-figure">
               <Plate asset={image} alt={image.caption} onOpen={() => onView(`image:${i}`)} />
@@ -336,8 +359,8 @@ function ArticleTile({ item, live, open, onToggle, onView, tileRef }) {
     setEditing(false)
   }
   const copy = async () => {
-    await navigator.clipboard.writeText(article)
-    toast(t('Script copied'))
+    await navigator.clipboard.writeText(`# ${production.title || item.title}\n\n${article}`)
+    toast(t('{name} copied', { name }))
   }
   // Select a passage and hand it to the assistant
   const onMouseUp = () => {
@@ -352,25 +375,27 @@ function ArticleTile({ item, live, open, onToggle, onView, tileRef }) {
     setPicked({ text: value, x: Math.max(70, Math.min(rect.left - box.left + rect.width / 2, box.width - 70)), y: rect.top - box.top })
   }
   const words = textLength(text)
-  const post = (production?.format ?? draftFormat(item)) !== 'video'
+  const format = production?.format ?? draftFormat(item)
+  const name = format === 'article' ? 'Article' : format === 'video' ? 'Script' : 'Post copy'
   return (
     <>
       <header className="md-tile-head">
-        <h2>{t(post ? 'Post copy' : 'Script')}</h2>
+        <h2>{name}</h2>
         <span className="md-grow" />
         {article ? (
           <>
             {editing ? <button type="button" className="md-btn is-small" onClick={save}><Icon name="check" size={13} />{t('Done')}</button> : <IconButton icon="edit" label={t('Edit')} onClick={() => setEditing(true)} />}
-            <IconButton icon="copy" label={t(post ? 'Copy post' : 'Copy script')} onClick={copy} />
+            <IconButton icon="copy" label={t('Copy {name}', { name: name.toLowerCase() })} onClick={copy} />
             <IconButton icon={open ? 'close' : 'expand'} label={open ? t('Collapse') : t('Expand')} onClick={onToggle} />
           </>
         ) : null}
       </header>
       {editing ? (
-        <textarea className="md-article-edit" aria-label={t('Script')} value={draft} onChange={e => setDraft(e.target.value)} onBlur={save} />
+        <textarea className="md-article-edit" aria-label={name} value={draft} onChange={e => setDraft(e.target.value)} onBlur={save} />
       ) : text ? (
         <div className="md-article-scroll" ref={scroller} onMouseUp={onMouseUp} onScroll={() => setPicked(null)}>
-          {open ? <ArticleBody production={production} text={text} onView={onView} /> : <div className="md-prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />}
+          <h1 className="md-article-title">{production?.title || item.title}</h1>
+          {open ? <ArticleBody production={production} text={text} onView={onView} /> : <div className={`md-prose ${(production?.format ?? 'video') === 'video' ? 'is-script' : 'is-article'}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />}
         </div>
       ) : (
         <div className={`md-skeleton ${running ? '' : 'is-still'}`} aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>

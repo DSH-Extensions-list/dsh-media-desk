@@ -4,7 +4,9 @@ import { execFile } from 'node:child_process'
 import { stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { callModel, chatPrompts, extractJson, modelInfo, modelStatus } from './ai.js'
+import { generateToolImage, imageTool } from './image-tool.js'
+import { createVersionCheck } from './version.js'
+import { assistantModelOverride, defaultSelection, setAssistantModel, callModel, chatPrompts, extractJson, modelInfo, modelStatus } from './ai.js'
 import { defaultExportDir, resolveExportDir, saveProduction } from './export.js'
 import { harvest, harvestText } from './harvest.js'
 import { generateImage } from './images.js'
@@ -129,7 +131,7 @@ async function chatTurn(ctx, store, desk, body) {
     plan = localIntent(snapshot, message, { focusId })
   }
   const settings = await desk.settings.read()
-  const canDraw = imageReady(settings)
+  const canDraw = desk.producer.ready(settings)
   // Only a step that changed data earns an undo slot; asking a question does not
   const changed = await store.mutate(tr('Chat: {text}', { text: message.slice(0, 18) }), (draft) => {
     const target = focusId ? draft.items.find(row => row.id === focusId) : null
@@ -208,7 +210,7 @@ async function styleFromMaterial(ctx, store, { material, name, source, sourceUrl
   return store.mutate(tr('Learn style "{name}"', { name: style.name }), (draft) => {
     const existing = accountKey ? (draft.styles ?? []).find(row => row.accountKey === accountKey) : null
     const id = existing?.id ?? newId('st')
-    const row = { id, ...style, source, sourceUrls, ...(accountKey ? { accountKey } : {}), createdAt: existing?.createdAt ?? new Date().toISOString() }
+    const row = { id, ...style, reference: material.trim().slice(0, 6000), source, sourceUrls, ...(accountKey ? { accountKey } : {}), createdAt: existing?.createdAt ?? new Date().toISOString() }
     draft.styles = existing ? draft.styles.map(entry => (entry.id === id ? row : entry)) : [row, ...(draft.styles ?? [])]
     draft.activeStyleId = id
     return { id, failures, state: draft }
@@ -377,7 +379,21 @@ async function route(ctx, store, desk, req, res) {
       const item = state.items.find(row => row.id === id)
       return json(res, 200, { production: item?.production ?? null, status: item?.status, live: desk.producer.status(id) })
     }
-    if (path === 'settings') return json(res, 200, { ...publicSettings(await desk.settings.read()), defaultExportDir: defaultExportDir() })
+    if (path === 'settings') return json(res, 200, { ...publicSettings(await desk.settings.read(), Boolean(imageTool(ctx))), defaultExportDir: defaultExportDir() })
+    if (path === 'models') {
+      const llm = ctx.get('llm')
+      const providers = llm ? await llm.listProviders() : []
+      const settled = await Promise.allSettled(providers.map(async p => ({
+        provider: p.id, name: p.name,
+        models: (await llm.listModels(p.id)).map(m => ({ id: m.id, name: m.name || m.id })),
+      })))
+      return json(res, 200, {
+        providers: settled.filter(r => r.status === 'fulfilled').map(r => r.value).filter(p => p.models.length),
+        default: defaultSelection(ctx),
+        current: assistantModelOverride(),
+      })
+    }
+    if (path === 'version') return json(res, 200, await desk.versionCheck.read())
     if (path === 'insights') return json(res, 200, computeInsights(await store.read()))
     if (path === 'accounts') return json(res, 200, { connections: await desk.connections.list() })
     return json(res, 404, { error: tr('Not found') })
@@ -409,7 +425,7 @@ async function route(ctx, store, desk, req, res) {
       return json(res, 200, { state })
     }
     case 'produce': {
-      const started = await desk.producer.start(String(body.id))
+      const started = await desk.producer.start(String(body.id), { withImages: body.withImages })
       return json(res, 200, { started, state: await store.read() })
     }
     case 'produce/cancel':
@@ -432,6 +448,7 @@ async function route(ctx, store, desk, req, res) {
       const next = await store.mutate('Save draft', (draft) => {
         const target = draft.items.find(row => row.id === body.id)
         if (target?.production) {
+          target.production.savedHashes = saved.hashes
           target.production.savedPath = saved.path
           target.production.savedAt = new Date().toISOString()
         }
@@ -462,13 +479,19 @@ async function route(ctx, store, desk, req, res) {
       await desk.connections.setAutomatic(row.key, body.auto)
       return json(res, 200, { connections: await desk.connections.list() })
     }
-    case 'settings':
-      return json(res, 200, { ...publicSettings(await desk.settings.update(body)), defaultExportDir: defaultExportDir() })
+    case 'settings': {
+      const before = modelInfo(ctx)
+      const updated = await desk.settings.update(body)
+      setAssistantModel(updated.assistant)
+      const after = modelInfo(ctx)
+      if (before?.provider !== after?.provider || before?.model !== after?.model) Object.assign(modelStatus, { ok: null, error: null })
+      return json(res, 200, { ...publicSettings(updated, Boolean(imageTool(ctx))), defaultExportDir: defaultExportDir(), assistantEffective: modelInfo(ctx)?.label ?? null })
+    }
     case 'settings/test': {
       const settings = await desk.settings.read()
-      if (!imageReady(settings)) return json(res, 400, { error: tr('Fill in the endpoint, model and key first') })
+      if (!desk.producer.ready(settings)) return json(res, 400, { error: tr(settings.image.source === 'tool' ? 'No supported DSH image tool is available.' : 'Fill in the endpoint, model and key first') })
       await store.read()
-      const { buffer, ext } = await generateImage(settings.image, 'A single paper boat on calm water, black and white pencil line art sketch, plain white paper background, no text.')
+      const { buffer, ext } = await desk.producer.generate(settings.image, 'A single paper boat on calm water, black and white pencil line art sketch, plain white paper background, no text.')
       const name = `${newId('t')}${ext}`
       await writeFile(join(store.filesDir, name), buffer)
       return json(res, 200, { src: `media-desk/files/${name}` })
@@ -520,8 +543,12 @@ export default {
   apply(ctx) {
     const store = new Store()
     const settings = new Settings(store.root)
-    const producer = new Producer({ store, settings, callText: options => callModel(ctx, options), generate: generateImage })
-    const desk = { settings, producer, connections: new Connections(store.root) }
+    const producer = new Producer({
+      store, settings, callText: options => callModel(ctx, options),
+      ready: saved => imageReady(saved, Boolean(imageTool(ctx))),
+      generate: (image, prompt, options) => image.source === 'tool' ? generateToolImage(ctx, image, prompt, options) : generateImage(image, prompt, options),
+    })
+    const desk = { settings, producer, versionCheck: createVersionCheck(), connections: new Connections(store.root) }
     ctx.effect(() => {
       const refresh = () => { void refreshDue(ctx, store, desk).catch(() => {}) }
       const startup = setTimeout(refresh, 15_000)
@@ -534,6 +561,7 @@ export default {
         clearInterval(interval)
       }
     }, 'dsh-media-desk: linked account refresh')
+    settings.read().then(saved => setAssistantModel(saved.assistant)).catch(() => {})
     ctx.effect(() => ctx.webServer.register({
       kind: 'prefix',
       path: '/media-desk',

@@ -8,7 +8,7 @@ const BASE = 'media-desk/'
 let snapshot = {
   state: null, model: null, modelOk: null, modelError: null, canUndo: false, error: null,
   view: 'home', mode: 'scatter', focusId: null, sheetOrigin: null, dockOpen: true, studioDock: false, chatQuote: null, query: '', kindFilter: 'all', related: null,
-  live: {}, settings: null, settingsOpen: false, thinking: false, toast: null, capture: null, dialog: null,
+  live: {}, settings: null, settingsOpen: false, modelPickOpen: false, thinking: false, toast: null, capture: null, dialog: null,
 }
 const listeners = new Set()
 
@@ -92,9 +92,9 @@ export function closeItem() {
 }
 
 /** One-click draft. The job runs on the Host; this just starts it and follows progress. */
-export async function runProduce(id) {
+export async function runProduce(id, { withImages } = {}) {
   try {
-    const data = await request('produce', { id })
+    const data = await request('produce', { id, withImages })
     setDesk({ state: data.state })
   } catch (err) {
     report(err)
@@ -154,6 +154,22 @@ export async function saveSettings(payload) {
   }
 }
 
+export async function fetchModels() {
+  return request('models')
+}
+
+export async function saveAssistant(assistant) {
+  try {
+    const settings = await request('settings', { assistant })
+    setDesk({ settings, model: settings.assistantEffective ?? snapshot.model })
+    toast(t('Assistant model switched'))
+    return true
+  } catch (err) {
+    report(err)
+    return false
+  }
+}
+
 export async function testImage(payload) {
   try {
     const settings = await request('settings', payload)
@@ -205,7 +221,7 @@ export async function saveProduced(id) {
     const videoCover = (production.format ?? 'video') === 'video' ? await coverDataUrl({ src: production.cover?.src, text: production.coverText || production.title }).catch(() => undefined) : undefined
     const data = await request('produce/save', { id, videoCover })
     setDesk({ state: data.state })
-    toast(t('Saved to {path}', { path: data.path }))
+    toast(data.backups?.length ? t('Saved to {path}. Your edited files were backed up as {names}.', { path: data.path, names: data.backups.join(', ') }) : t('Saved to {path}', { path: data.path }))
   } catch (err) {
     report(err)
   }

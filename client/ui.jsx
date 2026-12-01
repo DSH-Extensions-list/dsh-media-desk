@@ -43,7 +43,7 @@ const PATHS = {
   save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   folder: 'M4 7h6l2 2h10v10H4z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
-  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
+  gear: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
 }
 
 export function Icon({ name, size = 16, fill = false, stroke = 1.6 }) {
@@ -122,21 +122,32 @@ export function FormDialog() {
   return (
     <Dialog title={dialog.title} onClose={close}>
       <form onSubmit={submit} className="md-form">
-        {dialog.fields.map(field => (
-          field.type === 'hidden' ? <p key={field.name} className="md-muted">{field.label}</p> : <label key={field.name} className="md-field">
-            <span>{field.label}</span>
-            {field.type === 'textarea' ? (
-              <textarea rows={field.rows ?? 3} value={values[field.name] ?? ''} placeholder={field.placeholder} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))} />
-            ) : field.type === 'select' ? (
-              <select value={values[field.name] ?? ''} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))}>
-                {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            ) : (
-              <input type={field.type ?? 'text'} value={values[field.name] ?? ''} placeholder={field.placeholder} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))} />
-            )}
-            {field.hint ? <small>{field.hint}</small> : null}
-          </label>
-        ))}
+        {dialog.fields.map((field) => {
+          if (field.type === 'hidden') return <p key={field.name} className="md-muted">{field.label}</p>
+          if (field.type === 'checkbox') {
+            return (
+              <label key={field.name} className="md-check">
+                <input type="checkbox" checked={Boolean(values[field.name])} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.checked }))} />
+                <span>{field.label}</span>
+              </label>
+            )
+          }
+          return (
+            <label key={field.name} className="md-field">
+              <span>{field.label}</span>
+              {field.type === 'textarea' ? (
+                <textarea rows={field.rows ?? 3} value={values[field.name] ?? ''} placeholder={field.placeholder} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))} />
+              ) : field.type === 'select' ? (
+                <select value={values[field.name] ?? ''} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))}>
+                  {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              ) : (
+                <input type={field.type ?? 'text'} value={values[field.name] ?? ''} placeholder={field.placeholder} required={field.required} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))} />
+              )}
+              {field.hint ? <small>{field.hint}</small> : null}
+            </label>
+          )
+        })}
         <div className="md-form-foot">
           {dialog.onDelete ? <button type="button" className="md-btn is-danger" onClick={() => { dialog.onDelete(); close() }}>{t('Delete')}</button> : null}
           <span style={{ flex: 1 }} />

@@ -33,6 +33,12 @@ function realMetrics(state) {
   return real.length ? real : state.metrics
 }
 
+function countedMetrics(state) {
+  const metrics = realMetrics(state)
+  const imported = new Set(metrics.filter(metric => metric.externalId && metric.itemId).map(metric => metric.itemId))
+  return imported.size ? metrics.filter(metric => metric.externalId || !imported.has(metric.itemId)) : metrics
+}
+
 function engagement(row) {
   return (row.likes || 0) + (row.comments || 0) + (row.shares || 0) + (row.saves || 0)
 }
@@ -80,7 +86,7 @@ function editSignals(state) {
  */
 export function proposeRules(state) {
   const proposals = []
-  const totals = itemTotals({ metrics: realMetrics(state) })
+  const totals = itemTotals({ metrics: countedMetrics(state) })
   const published = state.items.filter(item => totals.has(item.id))
   const rows = published.map(item => ({ item, views: totals.get(item.id).views }))
 
@@ -124,8 +130,9 @@ export function proposeRules(state) {
  * @returns {object} Totals, trend, platform split, leaderboard and angle x persona coverage.
  */
 export function computeInsights(state) {
-  const metrics = realMetrics(state)
-  const onlyReal = metrics.length !== state.metrics.length || !metrics.some(metric => metric.sample)
+  const real = realMetrics(state)
+  const metrics = countedMetrics(state)
+  const onlyReal = real.length !== state.metrics.length || !real.some(metric => metric.sample)
   const totals = itemTotals({ metrics })
   const daily = new Map()
   for (const metric of metrics) {
@@ -155,6 +162,7 @@ export function computeInsights(state) {
     views, engaged, engagementRate: views ? withViews.reduce((total, metric) => total + engagement(metric), 0) / views : 0,
     published: state.items.filter(item => item.status === 'published' && (onlyReal ? !item.sample : true)).length,
     followers: sum(accounts, 'followers'), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)), platforms: [...platforms.values()].sort((a, b) => (b.views - a.views) || (b.engaged - a.engaged)), top,
+    imported: metrics.some(metric => metric.externalId), skipped: real.length - metrics.length,
     hasSample: metrics.some(metric => metric.sample),
   }
 }

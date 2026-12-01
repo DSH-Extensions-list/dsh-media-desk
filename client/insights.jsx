@@ -77,6 +77,11 @@ function TrendChart({ daily: rows, field }) {
   )
 }
 
+function TrendNote({ skipped }) {
+  const text = t('Imported posts show running totals on their publish day') + (skipped ? t('; {n} manual entries for the same posts are not counted twice', { n: skipped }) : '')
+  return <span className="md-tile-meta" title={text}>{text}</span>
+}
+
 function addMetric(items) {
   setDesk({
     dialog: {
@@ -211,6 +216,7 @@ export function InsightsView() {
         <section className="md-tile md-i-trend">
           <header className="md-tile-head">
             <h2>{hasViews ? t('Daily views') : t('Daily engagement')}</h2>
+            {data.imported ? <TrendNote skipped={data.skipped} /> : null}
             <span className="md-grow" />
             <Segmented label={t('View')} value={show} onChange={setShow} options={[{ value: 'chart', label: t('Chart') }, { value: 'table', label: t('Table') }]} />
           </header>

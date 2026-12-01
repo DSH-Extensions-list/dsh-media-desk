@@ -1,5 +1,6 @@
+import { createHash, randomUUID } from 'node:crypto'
 // One-click save: write a draft out as a plain folder with the script, cover, figures and storyboard.
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { tr } from './i18n.js'
@@ -19,6 +20,24 @@ function folderName(title) {
   return clean || tr('Untitled')
 }
 
+async function reserveFolder(root, title) {
+  await mkdir(root, { recursive: true })
+  const base = folderName(title)
+  for (let n = 1; ; n++) {
+    const path = join(root, n === 1 ? base : `${base} ${n}`)
+    try {
+      await mkdir(path)
+      return path
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+    }
+  }
+}
+
+function digest(text) {
+  return createHash('sha256').update(text).digest('hex')
+}
+
 function cell(text) {
   return String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
@@ -30,10 +49,27 @@ function cell(text) {
  */
 export async function saveProduction(production, { filesDir, exportDir, videoCover }) {
   // Plain ASCII file names open the same on any OS and in any tool
-  const names = { cover: 'cover-original', videoCover: 'video-cover.jpg', figure: i => `figure-${i}`, shot: n => `shot-${n}`, script: 'script.md', board: 'storyboard.md' }
-  const target = production.savedPath || join(exportDir, folderName(production.title))
+  const names = { cover: 'cover-original', videoCover: 'video-cover.jpg', figure: i => `figure-${i}`, shot: n => `shot-${n}`, script: production.format === 'article' ? 'article.md' : 'script.md', board: 'storyboard.md' }
+  const target = production.savedPath || await reserveFolder(exportDir, production.title)
   await mkdir(target, { recursive: true })
   const files = []
+  const hashes = {}
+  const backups = []
+  const writeText = async (file, text) => {
+    const path = join(target, file)
+    const old = await readFile(path, 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (old !== null && old !== text && digest(old) !== production.savedHashes?.[file]) {
+      const backup = file.replace(/\.md$/, '.edited-' + randomUUID() + '.md')
+      await writeFile(join(target, backup), old, { flag: 'wx' })
+      backups.push(backup)
+    }
+    await writeFile(path, text)
+    hashes[file] = digest(text)
+    files.push(file)
+  }
 
   const copy = async (asset, name) => {
     const match = /^media-desk\/files\/([\w.-]+)$/.exec(asset?.src ?? '')
@@ -69,15 +105,13 @@ export async function saveProduction(production, { filesDir, exportDir, videoCov
     else unplaced.push(line)
   }
   const article = `# ${production.title}\n\n${sections.join('\n')}${unplaced.join('')}\n`
-  await writeFile(join(target, names.script), article)
-  files.push(names.script)
+  await writeText(names.script, article)
 
   if (shots.length) {
     const seconds = value => (value === undefined || value === null ? '' : `${value}s`)
     const rows = shots.map(({ shot, file }, i) => `| ${i + 1} | ${cell(shot.shot)} | ${seconds(shot.seconds)} | ${cell(shot.visual)} | ${cell(shot.voice)} | ${file ? `![](${file})` : ''} |`)
     const heading = `# ${production.title}: storyboard\n\n| Shot | Size | Length | Visual | Voice-over | Frame |`
-    await writeFile(join(target, names.board), `${heading}\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}\n`)
-    files.push(names.board)
+    await writeText(names.board, `${heading}\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}\n`)
   }
-  return { path: target, files }
+  return { path: target, files, hashes, backups }
 }

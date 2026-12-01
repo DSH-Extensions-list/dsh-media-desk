@@ -1,11 +1,12 @@
 export const DRAFT_IDENTITIES = ['personal', 'brand']
-export const DRAFT_FORMATS = ['post', 'graphic', 'video']
+export const DRAFT_FORMATS = ['post', 'graphic', 'article', 'video']
 
 export function draftFormat(item) {
   return item.draftFormat ?? (item.draftIdentity ? 'post' : 'video')
 }
 
 export function productionSettings(settings, item) {
+  if (draftFormat(item) === 'article') return { ...settings, shotCount: 0 }
   return draftFormat(item) === 'video' ? settings : { ...settings, imageCount: 0, shotCount: 0 }
 }
 

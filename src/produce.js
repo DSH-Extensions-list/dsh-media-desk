@@ -140,10 +140,11 @@ export class Producer {
   /**
    * @param {{store: object, settings: object, callText: Function, generate: Function}} deps - Store, settings, text model and image generator.
    */
-  constructor({ store, settings, callText, generate }) {
+  constructor({ store, settings, callText, generate, ready = imageReady }) {
     this.store = store
     this.settings = settings
     this.callText = callText
+    this.ready = ready
     this.generate = generate
     this.jobs = new Map()
     this.assets = new Set()
@@ -175,18 +176,21 @@ export class Producer {
     }, { undoable: false })
   }
 
-  async start(id) {
+  async start(id, { withImages } = {}) {
     if (this.jobs.has(id)) return false
     const state = await this.store.read()
     const item = state.items.find(row => row.id === id)
     if (!item) throw Object.assign(new Error(tr('Can\'t find this idea')), { status: 404 })
     if (item.draftIdentity === 'brand' && !item.draftBrand?.trim()) throw Object.assign(new Error(tr('Enter the brand name before drafting.')), { status: 400 })
+    const settings = await this.settings.read()
+    const draw = typeof withImages === 'boolean' ? withImages : settings.generateImages !== false
     if (this.jobs.has(id)) return false
-    const job = { stage: 'brief', text: '', planText: '', controller: new AbortController() }
+    const job = { withImages: draw, stage: 'brief', text: '', planText: '', controller: new AbortController() }
     this.jobs.set(id, job)
     await this.store.mutate('Start drafting', (draft) => {
       const target = draft.items.find(row => row.id === id)
-      target.production = { status: 'running', stage: 'brief', startedAt: new Date().toISOString(), title: target.title, format: draftFormat(target), article: '', cover: null, images: [], shots: [] }
+      const { savedPath, savedHashes } = target.production ?? {}
+      target.production = { ...(savedPath ? { savedPath, savedHashes } : {}), withImages: draw, status: 'running', stage: 'brief', startedAt: new Date().toISOString(), title: target.title, format: draftFormat(target), article: '', cover: null, images: [], shots: [] }
       return draft
     }, { undoable: false })
     // Don't await: the browser polls for progress
@@ -223,7 +227,7 @@ export class Producer {
       if (plan.images.length < settings.imageCount) plan.images = [...plan.images, ...backup.images.slice(plan.images.length)]
       if (plan.shots.length < settings.shotCount) plan.shots = [...plan.shots, ...backup.shots.slice(plan.shots.length).map((row, i) => ({ ...row, no: plan.shots.length + i + 1 }))]
 
-      const ready = needsVisuals && imageReady(settings)
+      const ready = needsVisuals && job.withImages !== false && this.ready(settings)
       const initial = ready ? 'pending' : 'skipped'
       job.stage = 'making'
       await this.patch(id, (production) => {
@@ -236,7 +240,7 @@ export class Producer {
         production.cover = needsVisuals ? { prompt: plan.cover, status: initial } : null
         production.images = plan.images.map(row => ({ ...row, status: initial }))
         production.shots = plan.shots.map(row => ({ ...row, status: initial }))
-        if (needsVisuals && !ready) production.needsProvider = true
+        if (needsVisuals && job.withImages !== false && !ready) production.needsProvider = true
       })
 
       // Once the plan is settled, the article and all the visuals start together
@@ -310,7 +314,7 @@ export class Producer {
         return await this.generate(image, prompt, { signal })
       } catch (err) {
         const limited = err?.status === 429 || /429/.test(String(err?.message))
-        if (!limited || attempt >= RETRY_WAIT_MS.length || signal?.aborted) throw err
+        if (err.permanent || !limited || attempt >= RETRY_WAIT_MS.length || signal?.aborted) throw err
         await new Promise((resolve, reject) => {
           const timer = setTimeout(resolve, RETRY_WAIT_MS[attempt] * (this.retryScale ?? 1))
           signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('cancelled')) }, { once: true })
@@ -353,7 +357,7 @@ export class Producer {
   /** Redraw a single asset. */
   async regenerate(id, target) {
     const settings = await this.settings.read()
-    if (!imageReady(settings)) throw Object.assign(new Error(tr('No image model is connected yet')), { status: 400 })
+    if (!this.ready(settings)) throw Object.assign(new Error(tr('No image model is connected yet')), { status: 400 })
     if (!parseTarget(target)) throw Object.assign(new Error(tr('Invalid target')), { status: 400 })
     const key = `${id}:${target}`
     if (this.assets.has(key)) return

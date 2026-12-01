@@ -1,3 +1,5 @@
+import { ModelButton, ModelPicker } from './modelpick.jsx'
+import { updateUrl, useVersionInfo } from './version.js'
 // The browser half of dsh-media-desk: the sidebar entry and the full main panel.
 import { setConnectionBrowser } from './desk.js'
 import { ConnectDialog } from './connect.jsx'
@@ -96,6 +98,17 @@ function CaptureDialog() {
   )
 }
 
+function UpdateBadge() {
+  const info = useVersionInfo()
+  const href = updateUrl(info)
+  if (!href) return null
+  return (
+    <a className="md-update" href={href} target="_blank" rel="noreferrer" title={t('Update {version} is available — click for release notes', { version: info.latest })}>
+      ↑ v{info.latest}
+    </a>
+  )
+}
+
 function SampleBadge() {
   const hasSample = useDesk(s => s.state.items.some(i => i.sample))
   if (!hasSample) return null
@@ -165,6 +178,7 @@ function Desk() {
           {ready ? <SampleBadge /> : null}
           {canUndo ? <IconButton icon="undo" label={t('Undo')} onClick={undo} /> : null}
           <IconButton icon="link" label={t('Sources')} onClick={() => setSourcesOpen(true)} />
+          {ready ? <><ModelButton /><UpdateBadge /></> : null}
           <IconButton icon="gear" label={t('Settings')} onClick={() => setDesk({ settingsOpen: true })} />
           {showDock ? null : <button type="button" className="md-open-dock" onClick={() => setDesk({ dockOpen: true })}><Icon name="chat" size={15} />{t('Assistant')}</button>}
         </header>
@@ -180,6 +194,7 @@ function Desk() {
       <FormDialog />
       {ready ? <SettingsDialog /> : null}
       {ready && sourcesOpen ? <ConnectDialog onClose={() => setSourcesOpen(false)} /> : null}
+      {ready ? <ModelPicker /> : null}
       <Toast />
     </div>
   )
@@ -217,4 +232,27 @@ export function apply(ctx) {
     mount()
     return () => { release?.() }
   }, 'dsh-media-desk: sidebar entry')
+  mountBetterSidebar(ctx)
+}
+
+function mountBetterSidebar(ctx) {
+  const register = inner => {
+    const sidebar = inner.betterSidebar ?? inner.get?.('betterSidebar')
+    if (typeof sidebar?.registerTab !== 'function') return
+    inner.effect(() => sidebar.registerTab({
+      id: `${PANEL_ID}:workbench`,
+      title: () => t('Media Desk'),
+      description: () => t('Ideas, content, schedule, insights, styles'),
+      icon: size => <PanelIcon size={size} />,
+      order: 60,
+      single: true,
+      component: Desk,
+    }), 'dsh-media-desk: better-sidebar tab')
+  }
+  try {
+    if (typeof ctx.inject === 'function') ctx.inject(['betterSidebar'], register)
+    else register(ctx)
+  } catch (error) {
+    console.warn('[dsh-media-desk] better-sidebar tab skipped:', error)
+  }
 }

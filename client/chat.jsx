@@ -116,6 +116,15 @@ export function ChatPanel({ itemId, head, top = null, suggestions, placeholder, 
   )
 }
 
+function ModelAlert({ model, error }) {
+  return (
+    <div className="md-model-alert" role="status">
+      <strong>{t('Calls to {model} are failing', { model })}</strong>
+      <p>{error.length > 280 ? `${error.slice(0, 280)}…` : error}</p>
+    </div>
+  )
+}
+
 export function ChatDock() {
   const model = useDesk(s => s.model)
   const modelOk = useDesk(s => s.modelOk)
@@ -128,13 +137,14 @@ export function ChatDock() {
           <>
             <h2>{t('Assistant')}</h2>
             <span className={`md-engine ${!model ? '' : modelOk === false ? 'is-down' : 'is-live'}`} title={!model ? t('No model available. Only basic commands work.') : modelOk === false ? `${t('{model} is unavailable right now. Only basic commands work.', { model })}${modelError ? `\n${modelError}` : ''}` : t('Using the current DeepSeek Harness model, {model}', { model })}>
-              <i />{!model ? t('Local rules') : modelOk === false ? t('Model offline') : model}
+              <i />{!model ? t('Local rules') : modelOk === false ? t('Model call failed') : model}
             </span>
             <span style={{ flex: 1 }} />
             {hasChat ? <IconButton icon="refresh" label={t('Clear chat')} onClick={clearChat} /> : null}
             <IconButton icon="close" label={t('Hide chat')} onClick={() => setDesk({ dockOpen: false })} />
           </>
         )}
+        top={model && modelOk === false && modelError ? <ModelAlert model={model} error={modelError} /> : null}
         suggestions={SUGGESTIONS.map(row => t(row))}
         placeholder={t('Tell me what to change')}
       />
