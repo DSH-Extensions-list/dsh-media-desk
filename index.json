@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Media Desk"
+  },
+  "description": {
+    "en": "Install the English edition of Media Desk for DeepSeek Harness."
+  },
+  "metadata": {
+    "categories": {
+      "content-creation": {
+        "title": {
+          "en": "Content creation"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-media-desk",
+      "title": {
+        "en": "Media Desk"
+      },
+      "description": {
+        "en": "A DeepSeek Harness plugin for Instagram, X and Reddit. Capture an idea in one line, then draft the spoken script, title, video cover, images and storyboard in one click."
+      },
+      "author": "DSH Extensions",
+      "homepage": "https://github.com/DSH-Extensions-list/dsh-media-desk#readme",
+      "repository": {
+        "url": "https://github.com/DSH-Extensions-list/dsh-media-desk"
+      },
+      "metadata": {
+        "category": "content-creation",
+        "keywords": [
+          "instagram",
+          "x",
+          "reddit",
+          "writing",
+          "storyboard"
+        ]
+      },
+      "versions": [
+        {
+          "version": "3.3.0",
+          "publishTimestamp": 1796136088,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/DSH-Extensions-list/dsh-media-desk",
+            "commit": "63d9eac324ab22d733e140ac1089a5aa67b083a7"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.5 <0.3.0"
+          }
+        }
+      ]
+    }
+  ]
+}
